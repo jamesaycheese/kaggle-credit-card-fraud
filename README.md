@@ -13,9 +13,20 @@ The task is to predict the probability that a card transaction is fraudulent. Su
 | XGBoost | raw | 0.94659 |
 | XGBoost | raw + original-data lookups | 0.94674 |
 | **XGBoost (xgbT)** | raw + original-data lookups + in-fold target encoding | **0.94740** |
-| **Rank blend (all four)** | — | **0.947xx** |
+| Rank blend 2 (all four) | — | 0.94809 |
+| LightGBM (lgbT3, 3 seeds) | v3 features | 0.94807 |
+| XGBoost (xgbT3, 3 seeds) | v3 features | 0.94794 |
+| CatBoost (catT3, 3 seeds) | v3 features | 0.94682 |
+| **Hill-climb blend (v3, seven models)** | — | **0.94856** |
 
-Public leaderboard (blend2): 0.94843
+| Submission | 5-fold CV AUC | Public leaderboard AUC |
+|---|---|---|
+| LightGBM baseline | 0.94499 | 0.94645 |
+| Rank blend, 3 raw models | 0.94682 | 0.94710 |
+| Rank blend 2 | 0.94809 | 0.94843 |
+| **v3 hill-climb blend** | **0.94856** | **0.94908** |
+
+The first five rows are from the original run on Windows. The v3 run on Linux retrained the raw-feature models and scored them within 0.0003 of those numbers. Charts and every score from the v3 run are in [`reports/`](reports/).
 
 ## Data
 
@@ -46,7 +57,7 @@ train.csv ──┬─► raw features ─────────────�
 
 ## v3: advancing the blend (`fraud_advance.py`)
 
-`fraud_advance.py` builds on the blend2 pipeline. Scores will be added here after the run.
+`fraud_advance.py` builds on the blend2 pipeline. It raised the blend from 0.94809 to 0.94856 CV AUC and from 0.94843 to 0.94908 on the public leaderboard. Most of the gain came from the features: LightGBM alone went from 0.945 on raw features to 0.94807.
 
 - **Engineered features:** amount-to-balance ratio, log amount, amount cents, risk × velocity, velocity per transaction, a red-flag count and more.
 - **Count encoding:** how often each exact value of a column occurs in train + test.
@@ -75,7 +86,7 @@ bash setup_wsl.sh                    # folders, .venv, data
 
 ```bash
 python make_charts.py                  # after training: writes reports/
-python make_charts.py --lb-v3 0.9xxxx  # add the v3 public leaderboard score
+python make_charts.py --lb-v3 0.9xxxx  # override the stored v3 public leaderboard score
 ```
 
 `make_charts.py` recomputes every score from the cached predictions in `preds/` (nothing is retrained) and writes `reports/results.json` plus three charts, each in a light and a dark version: CV AUC by model, ROC curves, and CV vs public leaderboard.
@@ -143,6 +154,5 @@ Python · pandas · scikit-learn · LightGBM · XGBoost (CUDA) · CatBoost (GPU)
 
 ## Next steps
 
-- Run `fraud_advance.py` and record its CV and leaderboard scores
 - Optuna hyperparameter tuning
 - A more diverse model (e.g. a neural net) for the blend

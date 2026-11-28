@@ -3,7 +3,7 @@ Turn the cached out-of-fold predictions in preds/ into results + charts for the
 README and the website. Run it after fraud_advance.py (or fraud_blend.py) finishes.
 
     python make_charts.py                    # writes reports/
-    python make_charts.py --lb-v3 0.94900    # add the v3 public leaderboard score
+    python make_charts.py --lb-v3 0.94900    # override the stored v3 public leaderboard score
 
 Output (reports/):
     results.json                 every number behind the charts
@@ -47,7 +47,7 @@ MODELS = {
 BLEND1 = {"lgb": 0.10, "xgb": 0.65, "cat": 0.25}
 BLEND2 = {"xgb": 0.30, "cat": 0.10, "xgbT": 0.60}
 # public leaderboard scores from the Kaggle submissions page
-PUBLIC_LB = {"lgb": 0.94645, "blend1": 0.94710, "blend2": 0.94843}
+PUBLIC_LB = {"lgb": 0.94645, "blend1": 0.94710, "blend2": 0.94843, "blend3": 0.94908}
 
 THEMES = {
     "light": dict(surface="#ffffff", ink="#191919", ink2="#666666", grid="#e7e7e7", axis="#c2c2c2",
@@ -261,7 +261,7 @@ def chart_cv_vs_lb(rows, theme):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lb-v3", type=float, default=None,
-                    help="public leaderboard score of submission_v3.csv, once submitted")
+                    help="override the stored public leaderboard score of submission_v3.csv")
     args = ap.parse_args()
     os.makedirs(OUT_DIR, exist_ok=True)
 
