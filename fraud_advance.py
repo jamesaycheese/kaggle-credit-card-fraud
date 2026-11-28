@@ -25,6 +25,7 @@ to models/ like in fraud_blend.py.
 """
 import argparse
 import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -49,6 +50,15 @@ DEFAULT_SEEDS = [42, 2026, 7]
 PAIR_FEATURES_V3 = TOP_PAIR_FEATURES + [
     "merchant_category", "auth_method", "prior_disputes", "is_ai_generated_scam_attempt",
 ]
+
+
+# ----------------------------------------------------------------------------- progress
+_T0 = time.time()
+
+
+def log(msg):
+    """Progress line with minutes since start, so quiet steps do not look like a hang."""
+    print(f"[{(time.time() - _T0) / 60:5.1f} min] {msg}", flush=True)
 
 
 # ----------------------------------------------------------------------------- features
@@ -166,6 +176,7 @@ def train_v3(specs, XF, XF_test, K_tr, K_te, y, folds, retrain):
             print(f"fold {fold}: all v3 models cached")
             continue
 
+        log(f"fold {fold}: target encoding {K_tr.shape[1]} columns, then {len(todo)} model fits")
         # encoder is fit on the training part only, with internal cross-fitting,
         # so validation labels never reach the features
         te = TargetEncoder(target_type="binary",
@@ -185,7 +196,7 @@ def train_v3(specs, XF, XF_test, K_tr, K_te, y, folds, retrain):
             p_va, p_te, model = fit(X_tr, y_tr, X_va, y_va, X_te, seed)
             save_pickle({"model": model}, model_path(name, fold))
             np.savez(part_path(name, fold), va=p_va, te=p_te)
-            print(f"[{name}] fold {fold}: AUC {auc(y_va.to_numpy(), p_va):.5f}", flush=True)
+            log(f"[{name}] fold {fold}: AUC {auc(y_va.to_numpy(), p_va):.5f}")
 
     out = {}
     for name in specs:
@@ -250,21 +261,24 @@ def main():
     both = pd.concat([train, test], ignore_index=True)
 
     # ---- features
+    log("building features (1-3 minutes, no output while it works)")
     X = base_features(train, raw_cols, cat_cols, bool_cols)
     categories = {c: X[c].cat.categories for c in cat_cols}
     X_test = base_features(test, raw_cols, cat_cols, bool_cols, categories)
     stats = original_stats(orig, raw_cols)
+    log("original-data lookup features")
     look_tr = original_lookup_features(train, stats, raw_cols)
     look_te = original_lookup_features(test, stats, raw_cols)
 
+    log("target-encoding keys and count features")
     keys = KeyBuilder(raw_cols, PAIR_FEATURES_V3).fit(both)
     K_tr, K_te = keys.transform(train), keys.transform(test)
     cnt_tr, cnt_te = count_features(K_tr, K_te, raw_cols)
 
     XF = pd.concat([X, look_tr, engineered_features(X, bool_cols), cnt_tr], axis=1)
     XF_test = pd.concat([X_test, look_te, engineered_features(X_test, bool_cols), cnt_te], axis=1)
-    print(f"v3 features: {XF.shape[1]} + {K_tr.shape[1]} target-encoded = "
-          f"{XF.shape[1] + K_tr.shape[1]} columns")
+    log(f"v3 features: {XF.shape[1]} + {K_tr.shape[1]} target-encoded = "
+        f"{XF.shape[1] + K_tr.shape[1]} columns")
 
     # same folds as fraud_blend.py -> OOF predictions line up with the cached ones
     skf = StratifiedKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
@@ -274,6 +288,7 @@ def main():
 
     # ---- the four blend2 models (cached in preds/ if fraud_blend.py already ran here)
     if not args.no_base:
+        log("blend2 models (from preds/ cache if present)")
         keys_v2 = KeyBuilder(raw_cols, TOP_PAIR_FEATURES).fit(both)
         XF2, XF2_test = pd.concat([X, look_tr], axis=1), pd.concat([X_test, look_te], axis=1)
         base = {
@@ -290,6 +305,7 @@ def main():
     families = {"xgb": ("xgbT3", fit_xgb(device)), "lgb": ("lgbT3", fit_lgb()),
                 "cat": ("catT3", fit_cat(cat_cols, use_gpu))}
     specs = {f"{families[m][0]}_s{s}": (families[m][1], s) for m in args.models for s in args.seeds}
+    log(f"training {len(specs)} v3 models x {N_FOLDS} folds")
     results = train_v3(specs, XF, XF_test, K_tr, K_te, y, folds, args.retrain)
 
     for m in args.models:                      # average the seeds of each family
