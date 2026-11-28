@@ -71,12 +71,22 @@ cd kaggle-credit-card-fraud
 bash setup_wsl.sh                    # folders, .venv, data
 ```
 
+### Results and charts
+
+```bash
+python make_charts.py                  # after training: writes reports/
+python make_charts.py --lb-v3 0.9xxxx  # add the v3 public leaderboard score
+```
+
+`make_charts.py` recomputes every score from the cached predictions in `preds/` (nothing is retrained) and writes `reports/results.json` plus three charts, each in a light and a dark version: CV AUC by model, ROC curves, and CV vs public leaderboard.
+
 ## Project structure
 
 ```
 .
 ├── fraud_blend.py        # training: features → 4 models × 5 folds → blend → submission + pickles
 ├── fraud_advance.py      # v3: more features, 3 more models × seeds, hill-climbing blend
+├── make_charts.py        # results.json + charts in reports/ from the cached predictions
 ├── predict.py            # inference for the blend2 models: load pickles → fraud probability for any CSV
 ├── setup_wsl.sh          # one-time WSL setup: folders, .venv, data
 ├── requirements.txt
