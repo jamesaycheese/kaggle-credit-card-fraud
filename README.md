@@ -44,12 +44,41 @@ train.csv ──┬─► raw features ─────────────�
 - **Adding the original dataset as extra training rows:** 0.94655 vs 0.94659, i.e. no gain. Using it as lookup *features* worked better.
 - **The three raw-feature models are highly correlated,** so blending them alone gained only about +0.0002 AUC.
 
+## v3: advancing the blend (`fraud_advance.py`)
+
+`fraud_advance.py` builds on the blend2 pipeline. Scores will be added here after the run.
+
+- **Engineered features:** amount-to-balance ratio, log amount, amount cents, risk × velocity, velocity per transaction, a red-flag count and more.
+- **Count encoding:** how often each exact value of a column occurs in train + test.
+- **Wider target encoding:** 24 single columns plus all 66 pairs of 12 features, still fit in-fold only.
+- **Three models on that feature set:** XGBoost, LightGBM and CatBoost, each averaged over 3 seeds.
+- **Hill-climbing blend:** a greedy rank blend over the three new models and the four blend2 models. It replaces the grid search, which is too slow beyond four models.
+
+```bash
+python fraud_advance.py              # GPU, seeds 42 2026 7 -> submission_v3.csv
+python fraud_advance.py --seeds 42   # one seed, about 3x faster
+python fraud_advance.py --cpu        # no NVIDIA GPU
+```
+
+The run is resumable: each (model, seed, fold) is saved to `preds/` when it finishes. The four blend2 models are read from `preds/` if they are cached there, otherwise they are trained first.
+
+### WSL setup
+
+```bash
+mkdir -p ~/Kaggle && cd ~/Kaggle
+git clone https://github.com/jamesaycheese/kaggle-credit-card-fraud
+cd kaggle-credit-card-fraud
+bash setup_wsl.sh                    # folders, .venv, data
+```
+
 ## Project structure
 
 ```
 .
 ├── fraud_blend.py        # training: features → 4 models × 5 folds → blend → submission + pickles
-├── predict.py            # inference: load pickles → fraud probability for any CSV
+├── fraud_advance.py      # v3: more features, 3 more models × seeds, hill-climbing blend
+├── predict.py            # inference for the blend2 models: load pickles → fraud probability for any CSV
+├── setup_wsl.sh          # one-time WSL setup: folders, .venv, data
 ├── requirements.txt
 ├── data/                 # competition files (not committed)
 ├── data_orig/            # original dataset (not committed)
@@ -104,6 +133,6 @@ Python · pandas · scikit-learn · LightGBM · XGBoost (CUDA) · CatBoost (GPU)
 
 ## Next steps
 
-- Train CatBoost and LightGBM on the target-encoded features too
+- Run `fraud_advance.py` and record its CV and leaderboard scores
 - Optuna hyperparameter tuning
-- Multi-seed averaging, and a more diverse model (e.g. a neural net) for the blend
+- A more diverse model (e.g. a neural net) for the blend
